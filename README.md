@@ -1,0 +1,68 @@
+# wiki-release
+
+Inteyvat Wiki 的发布编排工具。GitHub Actions 负责构建；生成机执行 wiki-data；预览控制机验收并回写 GitHub；正式控制机只晋升已验收的同一份应用和数据。这里不存游戏资源、站点数据、令牌、证据回执或部署主机私有配置，也不发布 npm 包。
+
+## 一次发布
+
+1. 在 wiki-data 的组织内分支更新 `release/lock.json`，按 [wiki-data 的锁维护说明](https://github.com/Inteyvat-Wiki/wiki-data/tree/HEAD/release)填写完整提交和真实输入的 SHA-256。不要把 wiki-data 自己的 SHA 写入锁；构建会记录 PR 的 HEAD。组织内七个仓库的提交需具有登记过的 OpenPGP 签名；第三方游戏源输入由签名锁授权。
+2. 在 GitHub 的 **Build release candidate** 手动运行，选择本仓受保护的 `main`，填发布 PR 编号和精确 HEAD。Actions 打包四个 npm 归档和 Linux Wiki；测试通过后，把签名候选清单作为 `candidate-evidence`、将包作为 `release-payload` 同次上传。其归档版本目前按组织四个 `0.1.0` 包固定。
+3. 在预览控制机用 `preview --apply --run RUN_ID`。它验证 GitHub 证明与仓库签名，下载 Wiki 应用、准备预览站并签发就绪回执，然后等完整数据上传。
+4. 在生成机先运行 `export --run RUN_ID`，检查所选环境。确认后加 `--apply`；命令下载同次 Actions 的包，复用 wiki-data 的本地包安装和全量导出，在发布包内加入证明，然后通过预览管理地址上传。账号需要信任本次候选代码；生产使用专用 Windows 生成环境或把整条命令放入单次运行的隔离 VM，不能把过滤环境变量当作沙箱。
+5. 预览控制机校验落盘文件清单和导出证明，等对应 releaseId 的索引就绪，跑全量 API / Puppeteer，上传签名回执并触发 wiki-data 的门禁。合并通过的发布 PR 后，可信的 GitHub workflow 验明合并对象并签发晋升指令。正式机以 `promote --apply --run RUN_ID` 领取指令并部署。生产入口可以由受信任的任务调度器按已批准的构建 run 启动，不扫描或执行任意 PR。
+
+```sh
+node bin/wiki-release.mjs preview --config /etc/wiki-release/site.local.json --run 123 --apply
+node bin/wiki-release.mjs export --config C:/release-config/export.local.json --run 123
+node bin/wiki-release.mjs export --config C:/release-config/export.local.json --run 123 --apply
+node bin/wiki-release.mjs promote --config /etc/wiki-release/site.local.json --run 123 --apply
+```
+
+也可以用 `--candidate FILE --attestation FILE` 代替 `--run` 做离线证据交接；包下载与 PR 核对仍需要 GitHub。导出完成但传输中断时，用同一个 run 重试：客户端先和预览站的实际 releaseId 对账，不会重复上传已提交的数据。候选或基线不符、上传超限、签名失败、缺图、未完成检查或索引串版本都不会签发成功回执。索引和验收失败会回写签名失败状态，详细日志留在受保护的控制机目录；本版使用单候选、不可覆盖回执，失败或过期后使用新 Actions run，不手改 GitHub 回执或站点指针。中断留下的空 `.lock` 目录只能在确认进程已停止后人工移除。正式晋升完成前不要再向 wiki-data 的主分支合并其他变更；已不是主分支最新提交的发布合并不会被自动晋升。
+
+## 初次接线
+
+- 环境需要 Node ≥22.18（Actions 固定 Node 24）、Git、GnuPG、GitHub CLI；Linux 下载 ZIP 需要 `libarchive-tools`（`bsdtar`），Windows 使用系统 `tar.exe`。预览测试另外需要固定版本的 Wiki 测试 checkout、已安装的测试依赖和 Chromium。单独核对部署机磁盘，保留新旧快照及两个搜索索引的空间。
+- 建独立私有回执库，例如 `Inteyvat-Wiki/wiki-release-receipts`，先初始化主分支。为生成端发放回执只读权限；预览控制器有该库的写权限和 wiki-data 的 Actions 调度权限，但没有源码写权限或设置必需 Check 的权限。正式机仅需读回执。回执 Release 的 tag 由候选摘要生成，文件不可通过脚本覆盖。
+- 分别生成 **导出签名、预览回执、生产晋升** Ed25519 密钥。私钥只放各自的控制环境；可信配置指定公钥、逐仓 GPG 指纹以及经审查的构建 workflow 提交。配置 `release-build` 的人工环境确认，限制为本仓受保护的 `main`；设置环境变量配置 `WIKI_RELEASE_BUILD_GPG_KEYS`（公钥合并文本）和 `WIKI_RELEASE_BUILD_GIT_FINGERPRINTS`（按仓库的 JSON 列表，与验收配置相同）。构建器在执行上游代码前即核验这些签名。
+- 先把本仓工具推到受保护的 `main`，并将 wiki-data 的工作流合入其 `main`（首次接线不提交实际发布锁）。在 wiki-data 的仓库变量设置 `WIKI_RELEASE_TOOLING_SHA` 为已审查并推送的本仓完整提交，禁止使用浮动分支。分别创建只允许受保护 `main` 的 `release-verify` 与 `release-promote` Actions 环境；只向晋升环境放晋升私钥。保护 wiki-data 的工作流和发布锁。wiki-data 的门禁默认不启用，见下表。
+- 安装专用 GitHub App 到 wiki-data，只给它 Checks 写权限。记录数字 **App ID** 到 `WIKI_RELEASE_GATE_APP_ID`，**Client ID** 和私钥放到验收环境。先配置齐全部环境并以 `WIKI_RELEASE_ENABLED=true` 试跑普通 PR 和发布候选，再把 `release/full-verification` 设为仅来自该 App 的必需检查。开启严格 base 更新；发布 PR 只用保留两亲本的 merge commit。普通 PR 的分类任务不 checkout PR 代码。
+
+| wiki-data 环境 | Secrets |
+| --- | --- |
+| `release-verify` 和 `release-promote` | `WIKI_RELEASE_GATE_CONFIG`（见[示例](config/gate.example.json)）、`WIKI_RELEASE_GPG_KEYS`、`WIKI_RELEASE_EXPORT_PUBLIC_KEY`、`WIKI_RELEASE_PREVIEW_PUBLIC_KEY`、`WIKI_RELEASE_BUILDS_READ_TOKEN`（构建库 Actions 读取；公开源的 PR、提交和检查可读取）、`WIKI_RELEASE_RECEIPTS_READ_TOKEN`（回执库 Contents 读） |
+| 仅 `release-verify` | `WIKI_RELEASE_GATE_CLIENT_ID`、`WIKI_RELEASE_GATE_PRIVATE_KEY` |
+| 仅 `release-promote` | `WIKI_RELEASE_PROMOTION_PRIVATE_KEY`、`WIKI_RELEASE_RECEIPTS_WRITE_TOKEN`（回执库 Contents 写） |
+
+验签基于经审查的工作流完整 SHA 和签名，不依赖 PR 配置。GitHub Actions 环境、App、主分支规则和服务账户需由环境管理员配置；本仓脚本不会改这些设置。
+
+[Windows 示例](config/export.example.json) ｜ [控制机示例](config/site.example.json) ｜ [Linux 槽位示例](config/linux-slots.example.json)
+
+`export.inputs` 的键要和锁完全一致，值是本地绝对文件路径。用实际使用的资产表、AnimeStudio 归档和客户端资源清单作锁。锁、签名导出证明、验收回执、晋升指令及 GitHub 检查均列出 `versions.client` 和 `versions.animeStudio`；文件哈希仍用于完整性校验。客户端资源根须位于真实安装目录下，以便读取 `config.ini` 的 `game_version`；生成机实际使用的 AnimeStudio CLI、程序集和运行配置须与归档一致。**清单相符不表示脚本重新散列了清单列出的整个客户端**。原始游戏 Git 工作树必须干净且恰好在锁定 SHA，wiki-data 配置必须指向同一工作树并准备快照，不允许用另一个预生成快照绕过锁。站外上传使用 HTTPS 或已建立的 SSH 回环隧道，预览与生产令牌不能互用。
+
+## Linux 控制机
+
+参考 [ops](ops/) 提供 `linux-slot.mjs`、槽位启动器、正式网关、systemd 单元。启用前由运维建立独立的 `wiki-slot-preview`、`wiki-slot-a`、`wiki-slot-b` 和 `wiki-gateway` 系统账户，按示例为槽位账户各自授权对应 `/var/lib/wiki-release/<slot>`，不互相授权；控制器能操作指定单元。安装受信任的工具到 `/opt/wiki-release`，Node 路径按实际部署替换。每个槽位各有一个权限为 0600 的 `/etc/wiki-release/<slot>.env`，包含独立的 `WIKI_UPLOAD_TOKEN`。仅向环回绑定；预览 PR 程序还应在专用 VM 或容器网络中运行，不能接触控制器私钥或正式管理入口。参考 systemd 单元是进程与文件权限基线，不等于强隔离。
+
+Linux 适配器给预览安装候选应用，给生产非活动槽位复制已验收的数据、重验字节并启动。正式网关读取原子切换的 `active.json`，不对外转发管理接口；未就绪时不替换之前的 slot。已有 FRP/Nginx 继续做外层代理，[只读 Nginx 示例](ops/inteyvat-wiki.nginx.conf)的上游端口应指向实际网关监听端口。当前占用 4780/4781 的服务要在**另一次有批准的迁移**中切到新单元，首次正式切流前先用真实数据完成冒烟。不运行系统单元安装脚本，不替用户修改 DNS。生产允许通过保留的上一槽位回滚，不需要重新导出；本工具不自动清理旧快照，也不给已有服务做自动破坏性迁移。
+
+## 手动联调与离线交付
+
+正常发布使用上面的候选流程。以下命令只适用于隔离测试或人工交接，不产生预览回执、不满足正式晋升门禁。生成端先在 wiki-data 完成全量导出；`--wiki-data` 指向装好依赖的对应版本 checkout，供本地校验。
+
+```sh
+node bin/wiki-data-transfer.mjs pack --wiki-data DATA_CHECKOUT --data EXPORT --bundle NEW_BUNDLE
+node bin/wiki-data-transfer.mjs upload --wiki-data DATA_CHECKOUT --data EXPORT --origin http://127.0.0.1:14781 --base none --apply
+node bin/wiki-data-transfer.mjs upload-bundle --bundle BUNDLE --expected RELEASE_SHA256 --origin http://127.0.0.1:14781 --base none --apply
+```
+
+`pack` 不联网，不覆盖已有文件，输出的 releaseId 要和包通过可信渠道交付；离线接收端无需安装 wiki-data。两种上传方式都用同一协议，排除本地补图诊断清单，不接受缺图引用。已有数据时把 `--base none` 换成接收站点当前 releaseId；换站点或基线发生变化时先人工复核。令牌只从私有环境中的 `WIKI_UPLOAD_TOKEN` 读取。远程连接使用 HTTPS 或 `ssh -N -L 14781:127.0.0.1:4780 user@host` 回环隧道，不开放公网管理路由。
+
+需要人工交接待调试的源码时可查看 `node ops/source/source_bundle.cjs --help` 所示的计划、打包和离线验证入口。它可包含未提交的更改，不能用来替代候选构建。
+
+### Windows Sandbox
+
+复制[输入锁模板](ops/sandbox/sandbox-lock.example.json)，固定源码提交、工具版本、校验和及实际客户端样本。AnimeStudio 同时写可读 `ProductVersion` 和 nightly 构建标识；客户端填写 `resources.version`，并把对应安装的原始 `config.ini` 和资源一起列入 `resources.files`。沙箱核验实际版本，记录在 `output/result.json` 的 `resourceVersions`。用 `node ops/sandbox/sandbox.cjs plan --lock LOCK` 检查后，再用同一脚本运行 `start --lock LOCK --runs RUNS`、`exec --run RUN`、`stop --run RUN`。宿主控制和 guest 启动脚本在这里，样本业务导出仍在 wiki-data；`smoke` 输出不完整，不用于发布。不要把宿主凭证映射到 guest。旧的独立 Linux 构建／启用脚本由候选构建和 [Linux 槽位](ops/)替代，站点 API／页面验收由 Wiki 的部署检查驱动。不会自动替换现有服务。
+
+## 开发测试
+
+`npm test` 使用临时目录和回环 HTTP 测试签名/锁、上传帧、并发基线、回执丢失、落盘与索引匹配，以及沙箱宿主和源码交接。运行 `npm run check:upload:integration -- --wiki-data DATA_CHECKOUT --server-entry WIKI/.output/server/index.mjs` 可用生成的夹具对已构建 Wiki 做本机上传联调。GitHub 与 Linux 单元首轮联调需在组织中安装 App、设置密钥并填真实锁；本地测试通过不代表远程部署已生效。

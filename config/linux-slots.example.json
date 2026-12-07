@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "stateDir": "/srv/wiki-release",
+  "checkout": "/opt/trusted-wiki-tests",
+  "harnessCommit": "REPLACE_WITH_TRUSTED_WIKI_TESTS_COMMIT",
+  "browser": "/usr/bin/chromium",
+  "previewCheckOrigin": "http://127.0.0.1:4781",
+  "systemctl": [
+    "/usr/bin/systemctl"
+  ],
+  "slots": {
+    "preview": {
+      "unit": "wiki-release-slot@preview.service",
+      "port": 4781,
+      "dataRoot": "/var/lib/wiki-release/preview/data",
+      "environmentFile": "/etc/wiki-release/preview.env"
+    },
+    "a": {
+      "unit": "wiki-release-slot@a.service",
+      "port": 4880,
+      "dataRoot": "/var/lib/wiki-release/a/data",
+      "environmentFile": "/etc/wiki-release/a.env"
+    },
+    "b": {
+      "unit": "wiki-release-slot@b.service",
+      "port": 4881,
+      "dataRoot": "/var/lib/wiki-release/b/data",
+      "environmentFile": "/etc/wiki-release/b.env"
+    }
+  }
+}

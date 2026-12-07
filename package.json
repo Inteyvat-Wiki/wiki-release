@@ -1,0 +1,12 @@
+{
+  "name": "inteyvat-wiki-release",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "release": "node bin/wiki-release.mjs",
+    "test": "node --test \"tests/*.test.mjs\" \"ops/sandbox/*.test.cjs\" \"ops/source/*.test.cjs\"",
+    "check:upload:integration": "node tests/check-upload-integration.mjs"
+  }
+}

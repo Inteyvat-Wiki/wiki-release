@@ -1,0 +1,83 @@
+{
+  "schema": 1,
+  "stateDir": "/var/lib/wiki-release/controller",
+  "githubReadEnv": "WIKI_RELEASE_BUILDS_READ_TOKEN",
+  "receiptsReadEnv": "WIKI_RELEASE_RECEIPTS_READ_TOKEN",
+  "receiptsWriteEnv": "WIKI_RELEASE_RECEIPTS_WRITE_TOKEN",
+  "dispatchEnv": "WIKI_RELEASE_DISPATCH_TOKEN",
+  "verifyWorkflow": "release-gate.yml",
+  "receiptsRepository": "Inteyvat-Wiki/wiki-release-receipts",
+  "trust": {
+    "builderRepo": "Inteyvat-Wiki/wiki-release",
+    "workflow": ".github/workflows/candidate.yml",
+    "workflowSha": "REPLACE_WITH_FULL_REVIEWED_BUILDER_SHA",
+    "gpgHome": "/etc/wiki-release/public-gpg",
+    "gitFingerprints": {
+      "wiki-data": [
+        "REPLACE_WITH_UPPERCASE_GPG_FINGERPRINT"
+      ],
+      "wiki": [
+        "REPLACE_WITH_UPPERCASE_GPG_FINGERPRINT"
+      ],
+      "server": [
+        "REPLACE_WITH_UPPERCASE_GPG_FINGERPRINT"
+      ],
+      "contracts": [
+        "REPLACE_WITH_UPPERCASE_GPG_FINGERPRINT"
+      ],
+      "resources": [
+        "REPLACE_WITH_UPPERCASE_GPG_FINGERPRINT"
+      ],
+      "provider": [
+        "REPLACE_WITH_UPPERCASE_GPG_FINGERPRINT"
+      ],
+      "db": [
+        "REPLACE_WITH_UPPERCASE_GPG_FINGERPRINT"
+      ]
+    }
+  },
+  "keys": {
+    "exportPublic": "/etc/wiki-release/export-public.pem",
+    "previewPublic": "/etc/wiki-release/preview-public.pem",
+    "previewPrivate": "/etc/wiki-release/preview-private.pem",
+    "promotionPublic": "/etc/wiki-release/promotion-public.pem"
+  },
+  "preview": {
+    "adminOrigin": "http://127.0.0.1:4781",
+    "checkOrigin": "http://127.0.0.1:4781",
+    "dataRoot": "/var/lib/wiki-release/preview/data",
+    "tokenEnv": "WIKI_PREVIEW_UPLOAD_TOKEN"
+  },
+  "hooks": {
+    "stagePreview": [
+      "/usr/local/bin/node",
+      "/opt/wiki-release/ops/linux-slot.mjs",
+      "/etc/wiki-release/linux-slots.json",
+      "stage-preview"
+    ],
+    "checkPreview": [
+      "/usr/local/bin/node",
+      "/opt/wiki-release/ops/linux-slot.mjs",
+      "/etc/wiki-release/linux-slots.json",
+      "check-preview"
+    ],
+    "stageProduction": [
+      "/usr/local/bin/node",
+      "/opt/wiki-release/ops/linux-slot.mjs",
+      "/etc/wiki-release/linux-slots.json",
+      "stage-production"
+    ],
+    "checkProduction": [
+      "/usr/local/bin/node",
+      "/opt/wiki-release/ops/linux-slot.mjs",
+      "/etc/wiki-release/linux-slots.json",
+      "check-production"
+    ],
+    "switchProduction": [
+      "/usr/local/bin/node",
+      "/opt/wiki-release/ops/linux-slot.mjs",
+      "/etc/wiki-release/linux-slots.json",
+      "switch-production"
+    ]
+  }
+}

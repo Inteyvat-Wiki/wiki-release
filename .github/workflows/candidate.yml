@@ -1,0 +1,97 @@
+name: Build release candidate
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: wiki-data release PR number
+        type: number
+        required: true
+      head:
+        description: Exact 40-character wiki-data PR HEAD
+        type: string
+        required: true
+permissions: {}
+concurrency:
+  group: release-candidate-${{ inputs.pr }}
+  cancel-in-progress: true
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: release-build
+    permissions:
+      contents: read
+    timeout-minutes: 50
+    outputs:
+      artifact-id: ${{ steps.payload.outputs.artifact-id }}
+      artifact-digest: ${{ steps.payload.outputs.artifact-digest }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24.23.0
+          package-manager-cache: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+        with:
+          dotnet-version: 8.0.422
+      - name: Build and test pinned sources
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_GIT_PUBLIC_KEYS: ${{ vars.WIKI_RELEASE_BUILD_GPG_KEYS }}
+          BUILD_GIT_FINGERPRINTS: ${{ vars.WIKI_RELEASE_BUILD_GIT_FINGERPRINTS }}
+          RELEASE_PR: ${{ inputs.pr }}
+          RELEASE_HEAD: ${{ inputs.head }}
+        run: node bin/build-candidate.mjs build "$RELEASE_PR" "$RELEASE_HEAD" "$RUNNER_TEMP/candidate"
+      - id: payload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: release-payload
+          path: ${{ runner.temp }}/candidate/payload/*
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: internal-build-record
+          path: ${{ runner.temp }}/candidate/build.json
+          if-no-files-found: error
+          retention-days: 3
+  attest:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: internal-build-record
+          path: ${{ runner.temp }}/build-record
+      - name: Bind build files to exact GitHub artifact
+        env:
+          PAYLOAD_ID: ${{ needs.build.outputs.artifact-id }}
+          PAYLOAD_DIGEST: ${{ needs.build.outputs.artifact-digest }}
+        run: |
+          mkdir "$RUNNER_TEMP/candidate-evidence"
+          node bin/build-candidate.mjs seal "$RUNNER_TEMP/build-record/build.json" "$RUNNER_TEMP/candidate-evidence/candidate.json" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$PAYLOAD_ID" "$PAYLOAD_DIGEST"
+      - id: attest
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-path: ${{ runner.temp }}/candidate-evidence/candidate.json
+      - name: Preserve attestation
+        env:
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        run: cp -- "$BUNDLE" "$RUNNER_TEMP/candidate-evidence/attestation.jsonl"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: candidate-evidence
+          path: ${{ runner.temp }}/candidate-evidence/*
+          if-no-files-found: error
+          retention-days: 30

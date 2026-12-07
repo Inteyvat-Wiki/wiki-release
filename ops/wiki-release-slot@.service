@@ -1,0 +1,21 @@
+[Unit]
+Description=Inteyvat Wiki release slot %i
+After=network.target
+
+[Service]
+User=wiki-slot-%i
+Group=wiki-slot-%i
+EnvironmentFile=/etc/wiki-release/%i.env
+ExecStart=/usr/local/bin/node /opt/wiki-release/ops/start-slot.mjs /srv/wiki-release/%i.json
+ReadWritePaths=/var/lib/wiki-release/%i
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=
+UMask=0027
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

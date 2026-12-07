@@ -1,0 +1,107 @@
+{
+  "schema": 1,
+  "memoryMB": 8192,
+  "tools": {
+    "node": {
+      "version": "24.22.2",
+      "url": "https://nodejs.org/dist/v24.22.2/node-v24.22.2-win-x64.zip",
+      "sha256": "REPLACE_WITH_TRUSTED_SHA256",
+      "root": "node-v24.22.2-win-x64"
+    },
+    "git": {
+      "version": "REPLACE_WITH_EXACT_GIT_VERSION",
+      "url": "https://github.com/git-for-windows/git/releases/download/REPLACE_WITH_TAG/REPLACE_WITH_MIN_GIT_ZIP",
+      "sha256": "REPLACE_WITH_TRUSTED_SHA256",
+      "releaseTag": "REPLACE_WITH_TAG_MATCHING_VERSION",
+      "assetId": 123456,
+      "assetName": "REPLACE_WITH_MIN_GIT_ZIP_NAME",
+      "bytes": 123
+    },
+    "dotnetSdk": {
+      "version": "REPLACE_WITH_EXACT_SDK_VERSION",
+      "url": "https://builds.dotnet.microsoft.com/REPLACE_WITH_FIXED_SDK_ZIP",
+      "sha512": "REPLACE_WITH_OFFICIAL_128_HEX_SHA512"
+    },
+    "dotnetRuntime": {
+      "version": "REPLACE_WITH_EXACT_RUNTIME_VERSION",
+      "url": "https://builds.dotnet.microsoft.com/REPLACE_WITH_FIXED_RUNTIME_ZIP",
+      "sha512": "REPLACE_WITH_OFFICIAL_128_HEX_SHA512"
+    },
+    "vcRedist": {
+      "version": "REPLACE_WITH_EXACT_FOUR_PART_FILE_VERSION",
+      "url": "https://download.visualstudio.microsoft.com/download/pr/REPLACE_WITH_FIXED_PATH/VC_redist.x64.exe",
+      "sha256": "REPLACE_WITH_VERIFIED_INSTALLER_SHA256",
+      "bytes": 123
+    },
+    "animeStudio": {
+      "version": "REPLACE_WITH_ANIMESTUDIO_PRODUCT_VERSION",
+      "url": "https://nightly.link/Escartem/AnimeStudio/actions/runs/123456/AnimeStudio-net10.zip",
+      "runId": 123456,
+      "runAttempt": 1,
+      "artifactId": 789012,
+      "commit": "REPLACE_WITH_FULL_UPSTREAM_SHA",
+      "sha256": "REPLACE_WITH_VERIFIED_ARTIFACT_SHA256"
+    }
+  },
+  "repositories": {
+    "wikiData": {
+      "url": "https://github.com/Inteyvat-Wiki/wiki-data.git",
+      "commit": "REPLACE_WITH_FULL_SHA_INCLUDING_DEPLOYMENT_SCRIPTS"
+    },
+    "tools": {
+      "url": "https://github.com/Inteyvat-Wiki/resource-tools.git",
+      "commit": "REPLACE_WITH_FULL_SHA"
+    },
+    "contracts": {
+      "url": "https://github.com/Inteyvat-Wiki/wiki-contracts.git",
+      "commit": "REPLACE_WITH_FULL_SHA"
+    },
+    "provider": {
+      "url": "https://github.com/Inteyvat-Wiki/GenshinData-scripts.git",
+      "commit": "REPLACE_WITH_FULL_SHA"
+    },
+    "db": {
+      "url": "https://github.com/Inteyvat-Wiki/genshin-db.git",
+      "commit": "REPLACE_WITH_FULL_SHA"
+    },
+    "source": {
+      "url": "https://github.com/DimbreathBot/AnimeGameData.git",
+      "commit": "REPLACE_WITH_FULL_GAME_DATA_COMMIT"
+    }
+  },
+  "job": {
+    "mode": "smoke",
+    "ids": [
+      140001
+    ],
+    "versions": false,
+    "requireImages": true
+  },
+  "resources": {
+    "game": "GI",
+    "version": "7.2.0",
+    "files": [
+      {
+        "path": "config.ini",
+        "input": "REPLACE_WITH_ORIGINAL_CLIENT_CONFIG_INI",
+        "bytes": 123,
+        "sha256": "REPLACE_WITH_CLIENT_CONFIG_SHA256"
+      },
+      {
+        "path": "blocks/sample.blk",
+        "input": "REPLACE_WITH_EXPLICIT_LOCAL_RESOURCE_FILE",
+        "bytes": 123,
+        "sha256": "REPLACE_WITH_RESOURCE_SHA256"
+      }
+    ],
+    "images": [
+      {
+        "Source": "blocks/sample.blk",
+        "Offset": 0,
+        "PathID": "REPLACE_WITH_EXACT_DECIMAL_PATH_ID",
+        "Type": "Texture2D",
+        "Name": "REPLACE_WITH_ACTUAL_RESOURCE_NAME"
+      }
+    ]
+  }
+}

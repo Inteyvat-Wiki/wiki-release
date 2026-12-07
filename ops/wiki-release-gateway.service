@@ -1,0 +1,17 @@
+[Unit]
+Description=Inteyvat Wiki production slot gateway
+After=network.target
+
+[Service]
+User=wiki-gateway
+Group=wiki-gateway
+ExecStart=/usr/local/bin/node /opt/wiki-release/ops/gateway.mjs /srv/wiki-release/active.json 4780 4880 4881
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

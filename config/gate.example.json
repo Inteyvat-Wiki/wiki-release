@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "receiptsRepository": "Inteyvat-Wiki/wiki-release-receipts",
+  "trust": {
+    "builderRepo": "Inteyvat-Wiki/wiki-release",
+    "workflow": ".github/workflows/candidate.yml",
+    "workflowSha": "REPLACE_WITH_FULL_REVIEWED_BUILDER_SHA",
+    "gitFingerprints": {
+      "wiki-data": ["REPLACE_WITH_UPPERCASE_GPG_FINGERPRINT"],
+      "wiki": ["REPLACE_WITH_UPPERCASE_GPG_FINGERPRINT"],
+      "server": ["REPLACE_WITH_UPPERCASE_GPG_FINGERPRINT"],
+      "contracts": ["REPLACE_WITH_UPPERCASE_GPG_FINGERPRINT"],
+      "resources": ["REPLACE_WITH_UPPERCASE_GPG_FINGERPRINT"],
+      "provider": ["REPLACE_WITH_UPPERCASE_GPG_FINGERPRINT"],
+      "db": ["REPLACE_WITH_UPPERCASE_GPG_FINGERPRINT"]
+    }
+  }
+}
