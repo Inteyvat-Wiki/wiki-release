@@ -39,8 +39,6 @@ jobs:
       - name: Build and test pinned sources
         env:
           GH_TOKEN: ${{ github.token }}
-          BUILD_GIT_PUBLIC_KEYS: ${{ vars.WIKI_RELEASE_BUILD_GPG_KEYS }}
-          BUILD_GIT_FINGERPRINTS: ${{ vars.WIKI_RELEASE_BUILD_GIT_FINGERPRINTS }}
           RELEASE_PR: ${{ inputs.pr }}
           RELEASE_HEAD: ${{ inputs.head }}
         run: node bin/build-candidate.mjs build "$RELEASE_PR" "$RELEASE_HEAD" "$RUNNER_TEMP/candidate"

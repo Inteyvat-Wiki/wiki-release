@@ -3,8 +3,8 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
-import { github, verifySourceCommits } from '../lib/github.mjs';
-import { command } from '../lib/io.mjs';
+import { github, verifySourceObjects } from '../lib/github.mjs';
+import { command, credential } from '../lib/io.mjs';
 import { hashFile, ownRepos, packageFiles, payloadFiles, positive, repos, sha, validateCandidate, validateLock, writeJson, readJson } from '../lib/model.mjs';
 
 const [mode, ...args] = process.argv.slice(2);
@@ -28,7 +28,7 @@ export async function checkApplicationTree(directory) {
 async function build(prNumber, head, output) {
     const pr = Number(prNumber);
     assert(positive(pr) && sha(head, 40) && output, 'Expected PR number, full HEAD SHA and new output directory');
-    const api = github('GH_TOKEN');
+    const api = github(() => credential('GH_TOKEN'));
     const info = await api('/repos/' + repos['wiki-data'] + '/pulls/' + pr);
     assert(info.state === 'open' && info.head.sha === head && info.base.ref === 'main'
         && info.head.repo.full_name.toLowerCase() === repos['wiki-data'].toLowerCase(), 'Only current organization release branches are accepted');
@@ -59,8 +59,7 @@ async function build(prNumber, head, output) {
         const dest = target || path.join(sources, key), commit = key === 'wiki-data' ? head : lock.repos[key];
         await command('git', ['clone', '--no-checkout', '--quiet', 'https://github.com/' + repos[key] + '.git', dest]);
         await command('git', ['checkout', '--quiet', '--detach', commit], { cwd: dest });
-        const proof = await command('git', ['cat-file', 'commit', commit], { cwd: dest, capture: true });
-        assert(proof.stdout.includes(Buffer.from('\ngpgsig ')), 'Missing commit signature: ' + key);
+        const proof = await command('git', ['cat-file', 'commit', 'HEAD'], { cwd: dest, capture: true });
         return [dest, proof.stdout.toString('base64')];
     }
     const directories = {}, commits = {};
@@ -69,12 +68,7 @@ async function build(prNumber, head, output) {
     assert.equal(link.stdout.toString().trim(), '160000 commit ' + lock.repos.server + '\tserver', 'Lock differs from the Wiki submodule pin');
     [directories.server, commits.server] = await checkout('server', path.join(directories.wiki, 'server'));
 
-    const gpgHome = path.join(work, 'gpg');
-    await fs.mkdir(gpgHome, { mode: 0o700 });
-    const publicKeys = process.env.BUILD_GIT_PUBLIC_KEYS;
-    assert(publicKeys, 'Missing approved build Git public keys');
-    await command('gpg', ['--homedir', gpgHome, '--batch', '--import'], {input: publicKeys, capture: true, label: 'Import approved source keys'});
-    await verifySourceCommits({gpgHome, gitFingerprints: JSON.parse(process.env.BUILD_GIT_FINGERPRINTS ?? '{}')}, head, lock, commits, work);
+    await verifySourceObjects(head, lock, commits, work);
 
     // This program runs in the build job, without deployment or attestation-write credentials.
     const require = createRequire(path.join(directories['wiki-data'], 'package.json'));
@@ -83,8 +77,6 @@ async function build(prNumber, head, output) {
     process.env.npm_execpath = path.resolve(path.dirname(process.execPath), '../lib/node_modules/npm/bin/npm-cli.js');
     // All repository inputs have been fetched. Build code receives no GitHub token.
     delete process.env.GH_TOKEN;
-    delete process.env.BUILD_GIT_PUBLIC_KEYS;
-    delete process.env.BUILD_GIT_FINGERPRINTS;
     const npm = tools.npmCLI();
     await tools.run([npm, 'ci', '--ignore-scripts', '--no-audit', '--no-fund', '--registry=https://registry.npmjs.org/'],
         directories.contracts, tools.npmEnvironment(packageWork));

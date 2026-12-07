@@ -4,7 +4,7 @@ Inteyvat Wiki 的发布编排工具。GitHub Actions 负责构建；生成机执
 
 ## 一次发布
 
-1. 在 wiki-data 的组织内分支更新 `release/lock.json`，按 [wiki-data 的锁维护说明](https://github.com/Inteyvat-Wiki/wiki-data/tree/HEAD/release)填写完整提交和真实输入的 SHA-256。不要把 wiki-data 自己的 SHA 写入锁；构建会记录 PR 的 HEAD。组织内七个仓库的提交需具有登记过的 OpenPGP 签名；第三方游戏源输入由签名锁授权。
+1. 在 wiki-data 的组织内分支更新 `release/lock.json`，按 [wiki-data 的锁维护说明](https://github.com/Inteyvat-Wiki/wiki-data/tree/HEAD/release)填写完整提交和真实输入的 SHA-256。不要把 wiki-data 自己的 SHA 写入锁；构建会记录 PR 的 HEAD。构建和门禁核对提交对象是否匹配所锁的 Git SHA，不要求提交带 GPG 签名。
 2. 在 GitHub 的 **Build release candidate** 手动运行，选择本仓受保护的 `main`，填发布 PR 编号和精确 HEAD。Actions 打包四个 npm 归档和 Linux Wiki；测试通过后，把签名候选清单作为 `candidate-evidence`、将包作为 `release-payload` 同次上传。其归档版本目前按组织四个 `0.1.0` 包固定。
 3. 在预览控制机用 `preview --apply --run RUN_ID`。它验证 GitHub 证明与仓库签名，下载 Wiki 应用、准备预览站并签发就绪回执，然后等完整数据上传。
 4. 在生成机先运行 `export --run RUN_ID`，检查所选环境。确认后加 `--apply`；命令下载同次 Actions 的包，复用 wiki-data 的本地包安装和全量导出，在发布包内加入证明，然后通过预览管理地址上传。账号需要信任本次候选代码；生产使用专用 Windows 生成环境或把整条命令放入单次运行的隔离 VM，不能把过滤环境变量当作沙箱。
@@ -21,21 +21,32 @@ node bin/wiki-release.mjs promote --config /etc/wiki-release/site.local.json --r
 
 ## 初次接线
 
-- 环境需要 Node ≥22.18（Actions 固定 Node 24）、Git、GnuPG、GitHub CLI；Linux 下载 ZIP 需要 `libarchive-tools`（`bsdtar`），Windows 使用系统 `tar.exe`。预览测试另外需要固定版本的 Wiki 测试 checkout、已安装的测试依赖和 Chromium。单独核对部署机磁盘，保留新旧快照及两个搜索索引的空间。
-- 建独立私有回执库，例如 `Inteyvat-Wiki/wiki-release-receipts`，先初始化主分支。为生成端发放回执只读权限；预览控制器有该库的写权限和 wiki-data 的 Actions 调度权限，但没有源码写权限或设置必需 Check 的权限。正式机仅需读回执。回执 Release 的 tag 由候选摘要生成，文件不可通过脚本覆盖。
-- 分别生成 **导出签名、预览回执、生产晋升** Ed25519 密钥。私钥只放各自的控制环境；可信配置指定公钥、逐仓 GPG 指纹以及经审查的构建 workflow 提交。配置 `release-build` 的人工环境确认，限制为本仓受保护的 `main`；设置环境变量配置 `WIKI_RELEASE_BUILD_GPG_KEYS`（公钥合并文本）和 `WIKI_RELEASE_BUILD_GIT_FINGERPRINTS`（按仓库的 JSON 列表，与验收配置相同）。构建器在执行上游代码前即核验这些签名。
+- 环境需要 Node ≥22.18（Actions 固定 Node 24）、Git、GitHub CLI；Linux 下载 ZIP 需要 `libarchive-tools`（`bsdtar`），Windows 使用系统 `tar.exe`。预览测试另外需要固定版本的 Wiki 测试 checkout、已安装的测试依赖和 Chromium。单独核对部署机磁盘，保留新旧快照及两个搜索索引的空间。
+- 建独立私有回执库，例如 `Inteyvat-Wiki/wiki-release-receipts`，先用不含工作流的初始提交建立主分支。回执 Release 的 tag 由候选摘要生成，文件不可通过脚本覆盖。发布端使用 GitHub App 安装令牌，不需要个人 PAT。
+- 分别生成 **导出签名、预览回执、生产晋升** Ed25519 密钥。私钥只放各自的控制环境；可信配置指定公钥以及经审查的构建 workflow 提交。配置 `release-build` 的人工环境确认，限制为本仓受保护的 `main`。
 - 先把本仓工具推到受保护的 `main`，并将 wiki-data 的工作流合入其 `main`（首次接线不提交实际发布锁）。在 wiki-data 的仓库变量设置 `WIKI_RELEASE_TOOLING_SHA` 为已审查并推送的本仓完整提交，禁止使用浮动分支。分别创建只允许受保护 `main` 的 `release-verify` 与 `release-promote` Actions 环境；只向晋升环境放晋升私钥。保护 wiki-data 的工作流和发布锁。wiki-data 的门禁默认不启用，见下表。
 - 安装专用 GitHub App 到 wiki-data，只给它 Checks 写权限。记录数字 **App ID** 到 `WIKI_RELEASE_GATE_APP_ID`，**Client ID** 和私钥放到验收环境。先配置齐全部环境并以 `WIKI_RELEASE_ENABLED=true` 试跑普通 PR 和发布候选，再把 `release/full-verification` 设为仅来自该 App 的必需检查。开启严格 base 更新；发布 PR 只用保留两亲本的 merge commit。普通 PR 的分类任务不 checkout PR 代码。
 
+| GitHub App | 安装和仓库权限 |
+| --- | --- |
+| `release-reader` | 在组织中只选 `wiki-release`、`wiki-data`、回执库、`wiki`、`wiki-server`、`wiki-contracts`、`resource-tools`、`GenshinData-scripts` 和 `genshin-db`。授权 **Actions、Attestations、Checks、Contents、Pull requests: Read-only**。 |
+| `release-receipts` | 只装到回执库，授权 **Contents: Read and write**。用于预览签收和正式晋升指令。 |
+| `release-dispatch` | 可选。只装到 `wiki-data`，授权 **Actions: Read and write**。仅供预览控制器自动触发门禁。 |
+| `deploy-checker` | 沿用已有 App，只装到 `wiki-data`，授权 **Checks: Read and write**。私钥只放验收环境，不放生成机或预览机。 |
+
+这些 App 无须配置 webhook。建议为每个使用环境单独产生同一 App 下可撤销的 PEM 私钥。Actions 每次运行签发临时令牌；本机与控制机只保存 Client ID 和私钥文件路径，运行时签发并续期，不写入日志或数据包。
+
 | wiki-data 环境 | Secrets |
 | --- | --- |
-| `release-verify` 和 `release-promote` | `WIKI_RELEASE_GATE_CONFIG`（见[示例](config/gate.example.json)）、`WIKI_RELEASE_GPG_KEYS`、`WIKI_RELEASE_EXPORT_PUBLIC_KEY`、`WIKI_RELEASE_PREVIEW_PUBLIC_KEY`、`WIKI_RELEASE_BUILDS_READ_TOKEN`（构建库 Actions 读取；公开源的 PR、提交和检查可读取）、`WIKI_RELEASE_RECEIPTS_READ_TOKEN`（回执库 Contents 读） |
+| `release-verify` 和 `release-promote` | `WIKI_RELEASE_GATE_CONFIG`（见[示例](config/gate.example.json)）、`WIKI_RELEASE_EXPORT_PUBLIC_KEY`、`WIKI_RELEASE_PREVIEW_PUBLIC_KEY`、`WIKI_RELEASE_READER_APP_CLIENT_ID`、`WIKI_RELEASE_READER_APP_PRIVATE_KEY` |
 | 仅 `release-verify` | `WIKI_RELEASE_GATE_CLIENT_ID`、`WIKI_RELEASE_GATE_PRIVATE_KEY` |
-| 仅 `release-promote` | `WIKI_RELEASE_PROMOTION_PRIVATE_KEY`、`WIKI_RELEASE_RECEIPTS_WRITE_TOKEN`（回执库 Contents 写） |
+| 仅 `release-promote` | `WIKI_RELEASE_PROMOTION_PRIVATE_KEY`、`WIKI_RELEASE_RECEIPTS_APP_CLIENT_ID`、`WIKI_RELEASE_RECEIPTS_APP_PRIVATE_KEY` |
 
 验签基于经审查的工作流完整 SHA 和签名，不依赖 PR 配置。GitHub Actions 环境、App、主分支规则和服务账户需由环境管理员配置；本仓脚本不会改这些设置。
 
 [Windows 示例](config/export.example.json) ｜ [控制机示例](config/site.example.json) ｜ [Linux 槽位示例](config/linux-slots.example.json)
+
+生成机和正式控制机只需要 `githubApps.reader`；预览控制机需要 `reader`、`receiptsWriter`，以及使用自动触发时的 `dispatcher`。要先手动测试门禁，从控制机配置移除 `verifyWorkflow` 和 `githubApps.dispatcher`。预览上传签名回执后，输出会给出 `buildRunId` 和 `receiptSha256`，用这两个值在 wiki-data 的 **Release gate** 工作流中手动运行。Unix 上 App 私钥应为 0600，Windows 上应放入仅控制账户可读的目录。
 
 `export.inputs` 的键要和锁完全一致，值是本地绝对文件路径。用实际使用的资产表、AnimeStudio 归档和客户端资源清单作锁。锁、签名导出证明、验收回执、晋升指令及 GitHub 检查均列出 `versions.client` 和 `versions.animeStudio`；文件哈希仍用于完整性校验。客户端资源根须位于真实安装目录下，以便读取 `config.ini` 的 `game_version`；生成机实际使用的 AnimeStudio CLI、程序集和运行配置须与归档一致。**清单相符不表示脚本重新散列了清单列出的整个客户端**。原始游戏 Git 工作树必须干净且恰好在锁定 SHA，wiki-data 配置必须指向同一工作树并准备快照，不允许用另一个预生成快照绕过锁。站外上传使用 HTTPS 或已建立的 SSH 回环隧道，预览与生产令牌不能互用。
 

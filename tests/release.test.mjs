@@ -4,12 +4,12 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
-import { generateKeyPairSync } from 'node:crypto';
+import { createHash, generateKeyPairSync } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { assertCoverage, candidateId, hash, ownRepos, payloadFiles, payloadId, provenancePath, repos,
     seal, unseal, validateCandidate, writeJson } from '../lib/model.mjs';
-import { assertBuildRun, currentPR } from '../lib/github.mjs';
+import { assertBuildRun, currentPR, verifySourceObjects } from '../lib/github.mjs';
 import { dataManifest, installed, checkStoredFiles, site, upload, waitForSearch } from '../lib/site.mjs';
 import { checkGitHub, verifyReceipt } from '../lib/release.mjs';
 import { poll } from '../lib/io.mjs';
@@ -54,6 +54,18 @@ test('candidate identity binds the full lock, package bytes, proof, base and bui
         assert.notEqual(candidateId(changed), candidateId(candidate));
     assert.throws(() => candidateId({...candidate, extra:'ref'}), /Invalid candidate/);
     assert.throws(() => candidateId({...candidate, lock:{...lock, repos:{...lock.repos,game:'main'}}}), /full locked commit/);
+});
+test('unsigned commit objects are accepted only when they match every pinned commit SHA', async t => {
+    const work = await tmp(t);
+    const raw = Buffer.from('tree ' + 'a'.repeat(40) + '\n' +
+        'author Fixture <test@example.invalid> 1700000000 +0000\n' +
+        'committer Fixture <test@example.invalid> 1700000000 +0000\n\nUnsigned fixture\n');
+    const digest = createHash('sha1').update('commit ' + raw.length + '\0').update(raw).digest('hex');
+    const repos = Object.fromEntries(ownRepos.filter(key => key !== 'wiki-data').map(key => [key, digest]));
+    const commits = Object.fromEntries(ownRepos.map(key => [key, raw.toString('base64')]));
+    await verifySourceObjects(digest, {repos}, commits, work);
+    const changed = {...commits, server: Buffer.concat([raw, Buffer.from('tampered\n')]).toString('base64')};
+    await assert.rejects(verifySourceObjects(digest, {repos}, changed, work), /Commit evidence digest mismatch: server/);
 });
 test('proof signatures, embedded sources, attestations and coverage fail closed', async t => {
     const { priv, pub } = await keys(t), id = candidateId(candidate);

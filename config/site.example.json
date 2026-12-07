@@ -1,40 +1,26 @@
 {
   "schema": 1,
   "stateDir": "/var/lib/wiki-release/controller",
-  "githubReadEnv": "WIKI_RELEASE_BUILDS_READ_TOKEN",
-  "receiptsReadEnv": "WIKI_RELEASE_RECEIPTS_READ_TOKEN",
-  "receiptsWriteEnv": "WIKI_RELEASE_RECEIPTS_WRITE_TOKEN",
-  "dispatchEnv": "WIKI_RELEASE_DISPATCH_TOKEN",
+  "githubApps": {
+    "reader": {
+      "clientId": "REPLACE_WITH_READER_APP_CLIENT_ID",
+      "privateKey": "/etc/wiki-release/reader-app.pem"
+    },
+    "receiptsWriter": {
+      "clientId": "REPLACE_WITH_RECEIPTS_APP_CLIENT_ID",
+      "privateKey": "/etc/wiki-release/receipts-app.pem"
+    },
+    "dispatcher": {
+      "clientId": "REPLACE_WITH_DISPATCH_APP_CLIENT_ID",
+      "privateKey": "/etc/wiki-release/dispatch-app.pem"
+    }
+  },
   "verifyWorkflow": "release-gate.yml",
   "receiptsRepository": "Inteyvat-Wiki/wiki-release-receipts",
   "trust": {
     "builderRepo": "Inteyvat-Wiki/wiki-release",
     "workflow": ".github/workflows/candidate.yml",
-    "workflowSha": "REPLACE_WITH_FULL_REVIEWED_BUILDER_SHA",
-    "gpgHome": "/etc/wiki-release/public-gpg",
-    "gitFingerprints": {
-      "wiki-data": [
-        "REPLACE_WITH_UPPERCASE_GPG_FINGERPRINT"
-      ],
-      "wiki": [
-        "REPLACE_WITH_UPPERCASE_GPG_FINGERPRINT"
-      ],
-      "server": [
-        "REPLACE_WITH_UPPERCASE_GPG_FINGERPRINT"
-      ],
-      "contracts": [
-        "REPLACE_WITH_UPPERCASE_GPG_FINGERPRINT"
-      ],
-      "resources": [
-        "REPLACE_WITH_UPPERCASE_GPG_FINGERPRINT"
-      ],
-      "provider": [
-        "REPLACE_WITH_UPPERCASE_GPG_FINGERPRINT"
-      ],
-      "db": [
-        "REPLACE_WITH_UPPERCASE_GPG_FINGERPRINT"
-      ]
-    }
+    "workflowSha": "REPLACE_WITH_FULL_REVIEWED_BUILDER_SHA"
   },
   "keys": {
     "exportPublic": "/etc/wiki-release/export-public.pem",
