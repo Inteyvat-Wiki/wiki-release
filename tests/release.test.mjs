@@ -9,7 +9,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { assertCoverage, candidateId, hash, ownRepos, payloadFiles, payloadId, provenancePath, repos,
     seal, unseal, validateCandidate, writeJson } from '../lib/model.mjs';
-import { assertBuildRun, currentPR, verifySourceObjects } from '../lib/github.mjs';
+import { artifact, assertBuildRun, currentPR, evidenceStore, github, verifySourceObjects } from '../lib/github.mjs';
 import { dataManifest, installed, checkStoredFiles, site, upload, waitForSearch } from '../lib/site.mjs';
 import { checkGitHub, verifyReceipt } from '../lib/release.mjs';
 import { poll } from '../lib/io.mjs';
@@ -45,6 +45,29 @@ const stats = Object.fromEntries(['en','zh_hans'].flatMap(lang => [
     'task', 'npc', 'quest_item', 'serenitea', 'tcg', 'miliastra', 'misc', 'outfit',
 ].map(cat => [lang + '/' + cat + '/details', { passed: 2, failed: 0 }])).concat([['ui/map', {passed:1,failed:0}]]));
 const report = { phase: 'all', failed: 0, stats, failures: [] };
+
+test('Actions archive redirects use the GitHub API media type; raw Release assets use octet-stream', async t => {
+    const zip = Buffer.from('test bytes that are not the signed archive');
+    const seen = [];
+    t.mock.method(globalThis, 'fetch', async (url, init) => {
+        seen.push([init.headers.Accept, init.redirect]);
+        if (url.endsWith('/actions/artifacts/23')) return Response.json({digest: 'sha256:' + other, workflow_run: {id: 24}});
+        if (url.endsWith('/actions/artifacts/23/zip')) return new Response(zip);
+        if (url.includes('/releases/tags/')) return Response.json({id: 40});
+        if (url.endsWith('/releases/40/assets')) return Response.json([{name: 'receipt.json', id: 51, size: 11}]);
+        if (url.endsWith('/releases/assets/51')) return new Response('{"ok":true}');
+        throw new Error('Unexpected mock route ' + url);
+    });
+    const api = github(() => 'test-token');
+    const root = await tmp(t);
+    await assert.rejects(artifact(api, candidate, path.join(root, 'archive'), []), /Actions archive hash mismatch/);
+    assert.deepEqual(await evidenceStore(api, 'Inteyvat-Wiki/wiki-release-receipts', candidate).get('receipt.json'), {ok: true});
+    assert.deepEqual(seen, [
+        ['application/vnd.github+json', 'error'], ['application/vnd.github+json', 'follow'],
+        ['application/vnd.github+json', 'error'], ['application/vnd.github+json', 'error'],
+        ['application/octet-stream', 'follow'],
+    ]);
+});
 
 test('candidate identity binds the full lock, package bytes, proof, base and build run', () => {
     assert.equal(validateCandidate(candidate), candidate);
