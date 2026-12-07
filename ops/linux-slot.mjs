@@ -5,6 +5,7 @@ import path from 'node:path';
 import { checkStoredFiles, installed, site, waitForPreviewAdmin, waitForSearch } from '../lib/site.mjs';
 import { hashFile, positive, readJson, safeUrl, sha, writeJson } from '../lib/model.mjs';
 import { buildEnvironment, command, poll } from '../lib/io.mjs';
+import { checkPreviewStorage } from './storage.mjs';
 
 const [profileFile, action, ...args] = process.argv.slice(2);
 const profile = await readJson(profileFile);
@@ -127,6 +128,17 @@ async function stageData(key, sourceDir, releaseId) {
     await writeJson(temp, { schema: 1, releaseId });
     await fs.chmod(temp, 0o644);
     await fs.rename(temp, path.join(publish, 'current.json'));
+}
+
+if (action === 'check-storage' || action === 'stage-preview') {
+    const extra = profile.protectedDataRoots ?? [];
+    assert(Array.isArray(extra) && extra.every(root => typeof root === 'string' && path.isAbsolute(root)),
+        'Invalid protectedDataRoots; use absolute WIKI_DATA_ROOT values');
+    await checkPreviewStorage(slot('preview').dataRoot, [slot('a').dataRoot, slot('b').dataRoot, ...extra]);
+    if (action === 'check-storage') {
+        console.log('Preview data and search do not share a visible backing disk with the configured production roots.');
+        process.exit(0);
+    }
 }
 
 await fs.mkdir(state, { recursive: true, mode: 0o755 });

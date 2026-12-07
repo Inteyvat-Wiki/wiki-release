@@ -5,6 +5,7 @@
   "harnessCommit": "REPLACE_WITH_TRUSTED_WIKI_TESTS_COMMIT",
   "browser": "/usr/bin/chromium",
   "previewCheckOrigin": "http://127.0.0.1:4781",
+  "protectedDataRoots": [],
   "systemctl": [
     "/usr/bin/systemctl"
   ],

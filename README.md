@@ -54,6 +54,8 @@ node bin/wiki-release.mjs promote --config /etc/wiki-release/site.local.json --r
 
 参考 [ops](ops/) 提供 `linux-slot.mjs`、槽位启动器、正式网关、systemd 单元。启用前由运维建立独立的 `wiki-slot-preview`、`wiki-slot-a`、`wiki-slot-b` 和 `wiki-gateway` 系统账户，按示例为槽位账户各自授权对应 `/var/lib/wiki-release/<slot>`，不互相授权；控制器能操作指定单元。安装受信任的工具到 `/opt/wiki-release`，Node 路径按实际部署替换。每个槽位各有一个权限为 0600 的 `/etc/wiki-release/<slot>.env`，包含独立的 `WIKI_UPLOAD_TOKEN`。仅向环回绑定；预览 PR 程序还应在专用 VM 或容器网络中运行，不能接触控制器私钥或正式管理入口。参考 systemd 单元是进程与文件权限基线，不等于强隔离。
 
+将独立磁盘（推荐 SSD）挂到预览槽位目录，例如 `/var/lib/wiki-release/preview`，让 `data.publish` 和 `data.search` 都落在该盘。为预览单元设置对应的 systemd `RequiresMountsFor=`，避免启动时挂载缺失。用 `node ops/linux-slot.mjs /etc/wiki-release/linux-slots.json check-storage` 只读预检；`stage-preview` 也会在安装应用或签发就绪回执前执行。检查追溯 Linux sysfs 中的分区、LVM 和 RAID，用不同目录或分区并不能隔离同一块机械盘。无法确认本地块设备时会拒绝启动；虚拟化宿主物理盘与网络存储需要在基础设施层验证。尚在运行的旧生产实例不属于 A/B 槽位时，把它的 `WIKI_DATA_ROOT` 加到 `protectedDataRoots`。这个预检不修改挂载、数据或系统服务，不放宽上传时限、逐文件校验和原子切换。
+
 Linux 适配器给预览安装候选应用，给生产非活动槽位复制已验收的数据、重验字节并启动。正式网关读取原子切换的 `active.json`，不对外转发管理接口；未就绪时不替换之前的 slot。已有 FRP/Nginx 继续做外层代理，[只读 Nginx 示例](ops/inteyvat-wiki.nginx.conf)的上游端口应指向实际网关监听端口。当前占用 4780/4781 的服务要在**另一次有批准的迁移**中切到新单元，首次正式切流前先用真实数据完成冒烟。不运行系统单元安装脚本，不替用户修改 DNS。生产允许通过保留的上一槽位回滚，不需要重新导出；本工具不自动清理旧快照，也不给已有服务做自动破坏性迁移。
 
 ## 手动联调与离线交付
