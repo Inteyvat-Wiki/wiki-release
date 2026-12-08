@@ -78,4 +78,6 @@ node bin/wiki-data-transfer.mjs upload-bundle --bundle BUNDLE --expected RELEASE
 
 ## 开发测试
 
+完整候选同时含 15 种游戏文本语言；图片仍保存在共享的 `images/` 下。门禁要求每种语言都有各栏目的详情 API、搜索 API 和浏览器验收结果。部署主机需按全量包体积预留新旧快照与搜索索引的空间，不能以双语快照估算容量。
+
 `npm test` 使用临时目录和回环 HTTP 测试签名/锁、上传帧、并发基线、回执丢失、落盘与索引匹配，以及沙箱宿主和源码交接。运行 `npm run check:upload:integration -- --wiki-data DATA_CHECKOUT --server-entry WIKI/.output/server/index.mjs` 可用生成的夹具对已构建 Wiki 做本机上传联调。GitHub 与 Linux 单元首轮联调需在组织中安装 App、设置密钥并填真实锁；本地测试通过不代表远程部署已生效。

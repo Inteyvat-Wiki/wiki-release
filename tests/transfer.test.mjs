@@ -6,6 +6,7 @@ import path from 'node:path';
 import http from 'node:http';
 import { dataManifest, dataPath, makeBundle, publishBundle, site } from '../lib/site.mjs';
 import { openBundle, writeBundle } from '../lib/offline.mjs';
+import { publishedLocales, uploadLimits } from '../lib/export-protocol.mjs';
 
 async function fixture(t) {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'wiki-transfer-test-'));
@@ -40,7 +41,8 @@ test('offline pack keeps exact wire bytes, refuses overwrites and rejects payloa
 });
 test('directory planning rejects nonportable files, missing image references and invalid UTF-8', async t => {
     const {root} = await fixture(t), menu = path.join(root, 'common/menu.json');
-    for (const key of ['common/../foo.json', 'images/CON.png', 'common/ab.json\n', '/en/foo.json'])
+    for (const code of publishedLocales) assert(dataPath(code + '/book/items/one.json'));
+    for (const key of ['common/../foo.json', 'images/CON.png', 'common/ab.json\n', '/en/foo.json', 'jp/something.json', 'ja/test.png'])
         assert.equal(dataPath(key), false);
     await fs.writeFile(menu, JSON.stringify({html: '<img src="/images/missing.png">'}));
     await assert.rejects(dataManifest(root), /Missing or invalid dataset image/);
@@ -49,6 +51,12 @@ test('directory planning rejects nonportable files, missing image references and
     await fs.writeFile(menu, '{}');
     await fs.writeFile(path.join(root, 'common/extra.exe'), '!');
     await assert.rejects(dataManifest(root), /Unexpected file/);
+});
+
+test('upload limits fit a full language inventory without increasing the total data budget', async () => {
+    assert(uploadLimits.maxFiles >= 15 * 26719 + 28106);
+    assert(uploadLimits.maxManifestBytes >= 15 * 3931747 + 4777317);
+    assert.equal(uploadLimits.maxTotalBytes, 20 * 1024 ** 3);
 });
 test('pack and streaming publication do not finish a bundle after export mutation', async t => {
     const {dir, root} = await fixture(t), target = path.join(dir, 'data.bundle');

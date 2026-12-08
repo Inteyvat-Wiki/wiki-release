@@ -13,6 +13,7 @@ import {parseArgs} from 'node:util';
 import {fileURLToPath} from 'node:url';
 import {validateExport} from '../lib/wiki-data.mjs';
 import {dataManifest, makeBundle, publishBundle, site, waitForPreviewAdmin} from '../lib/site.mjs';
+import {publishedLocales, uploadLimits} from '../lib/export-protocol.mjs';
 const transfer = fileURLToPath(new URL('../bin/wiki-data-transfer.mjs', import.meta.url));
 
 async function main() {
@@ -21,6 +22,10 @@ async function main() {
     const entry = path.resolve(values['server-entry']), consumer = path.resolve(values['wiki-data']);
     if (!fs.statSync(entry).isFile()) throw new Error('Built server entry does not exist');
     const require = createRequire(path.join(consumer, 'package.json'));
+    assert.deepEqual(publishedLocales, require('@inteyvat-wiki/wiki-contracts/language').PUBLISHED_LANGUAGE_CODES,
+        'Published language protocol differs between release tooling and Wiki-data');
+    assert.deepEqual(uploadLimits, require('@inteyvat-wiki/wiki-contracts/upload').DEFAULT_UPLOAD_LIMITS,
+        'Upload limits differ between release tooling and Wiki-data');
     const realData = values.data && path.resolve(values.data);
     const runRoot = os.tmpdir();
     const temp = fs.mkdtempSync(path.join(runRoot, 'wiki-upload-integration-'));
@@ -71,6 +76,13 @@ async function main() {
         assert.equal(firstMenu.headers.get('x-inteyvat-data-release'), first.releaseId, 'Content API must identify its pinned release');
         assert.deepEqual(await firstMenu.json(), JSON.parse(fs.readFileSync(path.join(fixture.root, 'common/menu.json'))));
         assert.equal((await get('/api/map/task_dependencies')).status, 200);
+        for (const lang of publishedLocales) {
+            const localized = await get('/api/map/scenes?lang=' + lang);
+            assert.equal(localized.status, 200, 'Expected a map response for ' + lang);
+            assert.equal(localized.headers.get('x-inteyvat-data-release'), first.releaseId, lang);
+            const body = await localized.json();
+            if (!realData) assert.deepEqual(body, JSON.parse(fs.readFileSync(path.join(fixture.root, lang, 'map/scenes.json'))), lang);
+        }
         const imagePath = first.manifest.files.find(file => file.path.startsWith('images/'))?.path;
         assert(imagePath, 'The integration dataset must contain a real image');
         const image = await get('/' + imagePath); assert.equal(image.status, 200);

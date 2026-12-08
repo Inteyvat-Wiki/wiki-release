@@ -14,6 +14,7 @@ import { dataManifest, installed, checkStoredFiles, site, upload, waitForSearch 
 import { checkGitHub, verifyReceipt } from '../lib/release.mjs';
 import { poll } from '../lib/io.mjs';
 import { checkApplicationTree } from '../bin/build-candidate.mjs';
+import { publishedLocales } from '../lib/export-protocol.mjs';
 
 const head = 'a'.repeat(40), base = 'b'.repeat(40), merge = 'd'.repeat(40);
 const app = 'c'.repeat(64), other = 'f'.repeat(64);
@@ -40,11 +41,22 @@ async function keys(t) {
     await fs.writeFile(pub, publicKey.export({ format: 'pem', type: 'spki' }));
     return { priv, pub };
 }
-const stats = Object.fromEntries(['en','zh_hans'].flatMap(lang => [
+const stats = Object.fromEntries(publishedLocales.flatMap(lang => [
     'character', 'weapon', 'artifact', 'book', 'material', 'readable', 'living_being', 'geography', 'chapter_group',
     'task', 'npc', 'quest_item', 'serenitea', 'tcg', 'miliastra', 'misc', 'outfit',
-].map(cat => [lang + '/' + cat + '/details', { passed: 2, failed: 0 }])).concat([['ui/map', {passed:1,failed:0}]]));
+].map(cat => [lang + '/' + cat + '/details', { passed: 2, failed: 0 }])
+    .concat([[lang + '/search', {passed:1,failed:0}], ['ui/locales/' + lang, {passed:1,failed:0}]])));
 const report = { phase: 'all', failed: 0, stats, failures: [] };
+
+test('a signed acceptance report must cover API details, search and browser routes in every locale', () => {
+    assert.doesNotThrow(() => assertCoverage(report));
+    const withoutJapanese = { ...stats }; delete withoutJapanese['ja/character/details'];
+    assert.throws(() => assertCoverage({ ...report, stats: withoutJapanese }), /No detail coverage for ja\/character/);
+    const withoutTurkishSearch = { ...stats }; delete withoutTurkishSearch['tr/search'];
+    assert.throws(() => assertCoverage({ ...report, stats: withoutTurkishSearch }), /No search coverage for tr/);
+    const withoutThaiBrowser = { ...stats }; delete withoutThaiBrowser['ui/locales/th'];
+    assert.throws(() => assertCoverage({ ...report, stats: withoutThaiBrowser }), /No browser coverage for th/);
+});
 
 test('Actions archive redirects use the GitHub API media type; raw Release assets use octet-stream', async t => {
     const zip = Buffer.from('test bytes that are not the signed archive');
