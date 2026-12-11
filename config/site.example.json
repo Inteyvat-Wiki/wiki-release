@@ -1,5 +1,6 @@
 {
   "schema": 1,
+  "gateAppId": 123456,
   "stateDir": "/var/lib/wiki-release/controller",
   "githubApps": {
     "reader": {

@@ -2,7 +2,24 @@
 
 Inteyvat Wiki 的发布编排工具。GitHub Actions 负责构建；生成机执行 wiki-data；预览控制机验收并回写 GitHub；正式控制机只晋升已验收的同一份应用和数据。这里不存游戏资源、站点数据、令牌、证据回执或部署主机私有配置，也不发布 npm 包。
 
-## 一次发布
+## 自动接力
+
+1. 先保护两个仓库的 main，并把本仓改动合入 main。用新的完整提交 SHA 更新生成机、预览机、正式机的 `trust.workflowSha`，以及 wiki-data 的 `WIKI_RELEASE_TOOLING_SHA` 和两个门禁环境 `WIKI_RELEASE_GATE_CONFIG` 中的 `trust.workflowSha`。各控制机安装同一受信提交。此前的候选不会被新版接力程序领取。单独合入 wiki-data 门禁改动后再开修改发布锁的 PR。
+2. 新建仅安装到 wiki-release 的 GitHub App（Actions 读写），将 Client ID 和 PEM 私钥存入 wiki-data 的 `release-dispatch` 环境：`WIKI_RELEASE_BUILD_APP_CLIENT_ID`、`WIKI_RELEASE_BUILD_APP_PRIVATE_KEY`。只允许 main，不必另设审批。仓库变量 `WIKI_RELEASE_ENABLED`、`WIKI_RELEASE_AUTO_BUILD` 均设为 `true`。保留 release-build 的必需审阅；审批时按运行标题复核 PR 与 HEAD。release-verify 和 release-promote 若另设审阅，中间仍会停下来。不要给预览端的反向 dispatcher 增加本仓权限。
+3. 在各主机用受限服务账户常驻运行下面的命令。三个角色的 `--since` 使用同一个固定 UTC 启用时间，替换下例日期，须早于首个待领取 run 的创建时间；不要在重启时滚动它。预览端需要 `verifyWorkflow: "release-gate.yml"` 和 `githubApps.dispatcher`，生成机继续使用独立隔离环境与本地输入锁。正式端设置数字 `gateAppId`（与 wiki-data 的 `WIKI_RELEASE_GATE_APP_ID` 相同），只给 reader、验签公钥和必要的生产 hooks，不复制预览签名私钥。管理令牌按各自配置注入，保持生成机到预览管理入口的受控网络通路。示例中的控制机路径只作参考。
+
+```sh
+node bin/watch.mjs preview --config /etc/wiki-release/preview.local.json --since 2026-12-11T00:00:00Z --apply
+node bin/watch.mjs export --config C:/release-config/export.local.json --since 2026-12-11T00:00:00Z --apply
+node bin/watch.mjs promote --config /etc/wiki-release/production.local.json --since 2026-12-11T00:00:00Z --apply --listen 14789
+```
+
+4. 可选 webhook：为正式端进程注入独立的 `WIKI_RELEASE_WEBHOOK_SECRET`（至少 32 字符的高熵随机密钥）；通过 HTTPS 反向代理只转发 `POST /hooks/wiki-release` 到 127.0.0.1:14789 同路径，保留原始请求体和 GitHub 事件、投递、签名头。wiki-data → Settings → Webhooks 添加该 HTTPS URL，类型 application/json，Secret 使用同一密钥，SSL 验证开启，仅选 **Workflow runs**。仅收到签名有效的 main 推送门禁成功事件才提前检查；不使用通知传入的 run ID 或命令。没有公网入口就去掉 `--listen 14789`，每分钟主动检查仍会执行，生成机不需要 Webhook。回执库不用工作流或 webhook。
+5. 先用测试候选验证预览、上传、搜索索引及完整 API/UI 验收，确认独立检查绑定当前 HEAD。正式晋升只认 main 最新 merge commit、指定 App 的检查与签名 promotion.json；生产使用已验收的应用和数据。不要同时排多个发布 PR：预览与导出仅领取最新成功构建，不回退旧候选。新提交需要重新批准，手动重试候选用新的 Run workflow（不是 Re-run jobs）。
+
+不带 `--listen` 可加 `--once` 交由本机定时任务调度，仍会执行真实部署。首次产生副作用前在 `stateDir/automation/<角色>/<run>.attempt` 记账，完成后写入 .done。相同 run 不重复执行。出现 needs-review 时查看控制机日志并用下方单次命令核对/补跑，不能盲删标记。断电遗留的 claim.lock 只在确认没有执行进程后处理。停止常驻进程可暂停自动领取；仅关闭 WIKI_RELEASE_AUTO_BUILD 只能阻止新构建排队，不取消已批准工作。
+
+## 手动发布与补跑
 
 1. 在 wiki-data 的组织内分支更新 `release/lock.json`，按 [wiki-data 的锁维护说明](https://github.com/Inteyvat-Wiki/wiki-data/tree/HEAD/release)填写完整提交和真实输入的 SHA-256。不要把 wiki-data 自己的 SHA 写入锁；构建会记录 PR 的 HEAD。构建和门禁核对提交对象是否匹配所锁的 Git SHA，不要求提交带 GPG 签名。
 2. 在 GitHub 的 **Build release candidate** 手动运行，选择本仓受保护的 `main`，填发布 PR 编号和精确 HEAD。Actions 打包四个 npm 归档和 Linux Wiki；测试通过后，把签名候选清单作为 `candidate-evidence`、将包作为 `release-payload` 同次上传。其归档版本目前按组织四个 `0.1.0` 包固定。
@@ -34,7 +51,7 @@ node bin/wiki-release.mjs promote --config /etc/wiki-release/site.local.json --r
 | `release-dispatch` | 可选。只装到 `wiki-data`，授权 **Actions: Read and write**。仅供预览控制器自动触发门禁。 |
 | `deploy-checker` | 沿用已有 App，只装到 `wiki-data`，授权 **Checks: Read and write**。私钥只放验收环境，不放生成机或预览机。 |
 
-这些 App 无须配置 webhook。建议为每个使用环境单独产生同一 App 下可撤销的 PEM 私钥。Actions 每次运行签发临时令牌；本机与控制机只保存 Client ID 和私钥文件路径，运行时签发并续期，不写入日志或数据包。
+这些 App 自身无须配置 webhook；正式机可选的通知使用 wiki-data 仓库 webhook。建议为每个使用环境单独产生同一 App 下可撤销的 PEM 私钥。Actions 每次运行签发临时令牌；本机与控制机只保存 Client ID 和私钥文件路径，运行时签发并续期，不写入日志或数据包。
 
 | wiki-data 环境 | Secrets |
 | --- | --- |

@@ -1,12 +1,9 @@
 #!/usr/bin/env node
 import assert from 'node:assert/strict';
-import fs from 'node:fs/promises';
-import os from 'node:os';
-import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { authorize, checkGitHub, context, exportCandidate, previewCandidate, promote } from '../lib/release.mjs';
-import { readJson, repo, sha } from '../lib/model.mjs';
-import { buildEnvironment, command } from '../lib/io.mjs';
+import { authorize, checkGitHub, exportCandidate, previewCandidate, promote } from '../lib/release.mjs';
+import { readJson, sha } from '../lib/model.mjs';
+import { runContext } from '../lib/run-context.mjs';
 import { createGitHubAuth } from '../lib/github-auth.mjs';
 
 const [action, ...args] = process.argv.slice(2);
@@ -26,17 +23,7 @@ try {
         const config = await readJson(values.config);
         assert(config.schema === 1, 'Unknown deployment config schema');
         const githubAuth = createGitHubAuth(config);
-        if (values.run) {
-            assert(/^[1-9][0-9]{0,14}$/.test(values.run), 'Invalid Actions run id');
-            assert(repo(config.trust?.builderRepo), 'Invalid trusted builder repository');
-            const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'wiki-candidate-'));
-            await command('gh', ['run', 'download', values.run, '--repo', config.trust.builderRepo, '--name', 'candidate-evidence', '--dir', dir],
-                { env: buildEnvironment({ GH_TOKEN: await githubAuth('reader') }), label: 'Download candidate evidence' });
-            values.candidate = path.join(dir, 'candidate.json');
-            values.attestation = path.join(dir, 'attestation.jsonl');
-            assert.equal((await readJson(values.candidate)).artifact?.runId, Number(values.run), 'Manifest belongs to a different Actions run');
-        }
-        console.log(JSON.stringify(await commands[action](await context(values, config, githubAuth))));
+        console.log(JSON.stringify(await commands[action](await runContext(values, config, githubAuth))));
     }
 } catch (error) {
     console.error(error.message);

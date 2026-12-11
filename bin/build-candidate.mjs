@@ -30,7 +30,7 @@ async function build(prNumber, head, output) {
     assert(positive(pr) && sha(head, 40) && output, 'Expected PR number, full HEAD SHA and new output directory');
     const api = github(() => credential('GH_TOKEN'));
     const info = await api('/repos/' + repos['wiki-data'] + '/pulls/' + pr);
-    assert(info.state === 'open' && info.head.sha === head && info.base.ref === 'main'
+    assert(info.state === 'open' && !info.draft && info.head.sha === head && info.base.ref === 'main'
         && info.head.repo.full_name.toLowerCase() === repos['wiki-data'].toLowerCase(), 'Only current organization release branches are accepted');
     const base = info.base.sha;
     const main = await api('/repos/' + repos['wiki-data'] + '/git/ref/heads/main');

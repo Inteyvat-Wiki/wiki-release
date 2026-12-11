@@ -1,4 +1,5 @@
 name: Build release candidate
+run-name: "Release wiki-data PR #${{ inputs.pr }} @ ${{ inputs.head }}"
 on:
   workflow_dispatch:
     inputs:
